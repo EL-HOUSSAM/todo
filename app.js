@@ -12,6 +12,7 @@
     addDrawer: qs("#addDrawer"),
     addTaskForm: qs("#addTaskForm"),
     taskTitle: qs("#taskTitle"),
+    taskDate: qs("#taskDate"),
     searchInput: qs("#searchInput"),
     clearSearchBtn: qs("#clearSearchBtn"),
     filtersBtn: qs("#filtersBtn"),
@@ -75,10 +76,24 @@
 
   const normalize = (s) => String(s || "").trim().toLowerCase().normalize("NFKC");
   const dayKey = (iso) => (typeof iso === "string" ? iso.slice(0, 10) : "");
-  const formatDate = (iso) => {
-    if (!iso) return "—";
+  const todayInputValue = () => {
+    const d = new Date();
+    const tzOffsetMs = d.getTimezoneOffset() * 60000;
+    return new Date(d.getTime() - tzOffsetMs).toISOString().slice(0, 10);
+  };
+  const isOnOrBeforeToday = (iso) => {
     const d = new Date(iso);
-    return Number.isNaN(d.getTime()) ? "—" : fmt.format(d);
+    if (Number.isNaN(d.getTime())) return true;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const day = new Date(d);
+    day.setHours(0, 0, 0, 0);
+    return day.getTime() <= today.getTime();
+  };
+  const formatDate = (iso) => {
+    if (!iso) return "-";
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? "-" : fmt.format(d);
   };
 
   let renderQueued = false;
@@ -231,7 +246,10 @@
     const open = typeof forceOpen === "boolean" ? forceOpen : el.addDrawer.hidden;
     el.addDrawer.hidden = !open;
     el.openAddBtn.setAttribute("aria-expanded", open ? "true" : "false");
-    if (open) setTimeout(() => el.taskTitle.focus(), 0);
+    if (open) {
+      if (el.taskDate && !el.taskDate.value) el.taskDate.value = todayInputValue();
+      setTimeout(() => el.taskTitle.focus(), 0);
+    }
   }
 
   function findTask(id) {
@@ -266,6 +284,7 @@
       if (!t) return false;
       if (state.tab === "undone" && t.done) return false;
       if (state.tab === "all") { /* keep */ } else if (state.tab !== "undone") return false;
+      if (!t.done && !isOnOrBeforeToday(t.createdAt)) return false;
       const subs = Array.isArray(t.subtasks) ? t.subtasks : [];
       if (state.hasSubtasksOnly && subs.length === 0) return false;
       return !q || normalize(t.title).includes(q);
@@ -319,7 +338,22 @@
     const listHtml = subs.length
       ? subs.map((s) => {
           const doneCls = s.done ? "done" : "";
-          return `<div class="subRow"><div class="subLeft"><input type="checkbox" data-action="toggle-sub" data-id="${escapeHtml(id)}" data-sid="${escapeHtml(s.id)}" ${s.done ? "checked" : ""}/><div class="subContent"><div class="subTitle ${doneCls}">${escapeHtml(s.title)}</div><div class="subMeta">أنشئت: ${formatDate(s.createdAt)} • اكتملت: ${formatDate(s.completedAt)}</div></div></div><div class="subActions"><button class="iconBtn ghost" type="button" data-action="edit-sub" data-id="${escapeHtml(id)}" data-sid="${escapeHtml(s.id)}" aria-label="تعديل">✎</button><button class="iconBtn danger" type="button" data-action="delete-sub" data-id="${escapeHtml(id)}" data-sid="${escapeHtml(s.id)}" aria-label="حذف">🗑</button></div></div>`;
+          return `<div class="subRow"><div class="subLeft">
+          <input type="checkbox" data-action="toggle-sub" data-id="${escapeHtml(id)}" data-sid="${escapeHtml(s.id)}" ${s.done ? "checked" : ""}/>
+          <div class="subContent"><div class="subTitle ${doneCls}">${escapeHtml(s.title)}</div>
+     
+          
+          </div>
+          
+          <div class="subActions">
+          <button class="iconBtn ghost" type="button" data-action="edit-sub" data-id="${escapeHtml(id)}" data-sid="${escapeHtml(s.id)}" aria-label="تعديل">✎</button>
+          <button class="iconBtn danger" type="button" data-action="delete-sub" data-id="${escapeHtml(id)}" data-sid="${escapeHtml(s.id)}" aria-label="حذف">🗑</button>
+          </div>
+          </div>
+          <div class="subMeta">أنشئت: ${formatDate(s.createdAt)} • اكتملت: ${formatDate(s.completedAt)}</div>
+         
+          
+          </div>`;
         }).join("")
       : emptyState("لا توجد مهام فرعية", "اضغط إضافة لإنشاء أول مهمة فرعية.", `<button class="btn primary" type="button" data-action="toggle-sub-form" data-id="${escapeHtml(id)}">＋ إضافة</button>`);
 
@@ -330,10 +364,38 @@
     const { total, done, pct } = subStats(t);
     const expanded = state.expanded.has(t.id);
     const bodyId = `taskBody_${t.id}`;
-    const pill = t.done ? `<span class="pill success">مكتملة</span>` : `<span class="pill">${total ? "جارية" : "بدون مهام"}</span>`;
+    const pill =   t.done ? `<span class="pill success">مكتملة</span>` : `<span class="pill">${total ? "جارية" : "بدون مهام"}</span>`;
     const progress = total ? `<div class="progressRow"><div class="progressBar" style="--p:${pct}%"><span></span></div><div class="progressText">${done}/${total}</div></div>` : "";
     const body = expanded ? renderTaskBody(t) : "";
-    return `<article class="taskCard ${expanded ? "is-expanded" : ""}" data-id="${escapeHtml(t.id)}"><div class="taskHeader"><button class="taskMainBtn" type="button" data-action="toggle-task" data-id="${escapeHtml(t.id)}" aria-expanded="${expanded ? "true" : "false"}" aria-controls="${escapeHtml(bodyId)}"><span class="taskChevron" aria-hidden="true">▾</span><div class="taskText"><div class="taskTitleRow"><h3 class="taskTitle">${escapeHtml(t.title)}</h3>${pill}</div><div class="metaLine"><span>أنشئت: ${formatDate(t.createdAt)}</span><span>اكتملت: ${t.done ? formatDate(t.completedAt) : "—"}</span></div>${progress}</div></button><div class="taskActions"><button class="iconBtn ghost" type="button" data-action="edit-task" data-id="${escapeHtml(t.id)}" aria-label="تعديل">✎</button><button class="iconBtn danger" type="button" data-action="delete-task" data-id="${escapeHtml(t.id)}" aria-label="حذف">🗑</button></div></div><div class="taskBody" id="${escapeHtml(bodyId)}">${body}</div></article>`;
+    return `<article class="taskCard ${expanded ? "is-expanded" : ""}" data-id="${escapeHtml(t.id)}">
+    <div class="taskHeader">
+      <button class="taskMainBtn" type="button" data-action="toggle-task" data-id="${escapeHtml(t.id)}" aria-expanded="${expanded ? "true" : "false"}" aria-controls="${escapeHtml(bodyId)}">
+        <span class="taskChevron" aria-hidden="true">▾</span>
+        <div class="taskText">
+          <div class="taskTitleRow">
+            <h3 class="taskTitle">${escapeHtml(t.title)}</h3>
+                ${pill}
+
+          
+
+      </button>
+
+                  <!-- Actions    -->
+            <div class="taskActions">
+              <button class="iconBtn ghost" type="button" data-action="edit-task" data-id="${escapeHtml(t.id)}" aria-label="تعديل">✎</button>
+              <button class="iconBtn danger" type="button" data-action="delete-task" data-id="${escapeHtml(t.id)}" aria-label="حذف">🗑</button>
+          
+            </div>
+          </div>
+
+                    <div class="metaLine"><span>أنشئت: ${formatDate(t.createdAt)}</span>
+          <span>اكتملت: ${t.done ? formatDate(t.completedAt) : "—"}</span></div>
+          ${progress}
+        </div>
+    </div>
+    
+    <div class="taskBody" id="${escapeHtml(bodyId)}">${body}</div>
+    </article>`;
   }
 
   function renderTasks() {
@@ -470,16 +532,20 @@
     e.preventDefault();
     if (state.busy) return;
     const title = (el.taskTitle.value || "").trim();
+    const dateStr = el.taskDate ? (el.taskDate.value || "").trim() : "";
+    const createdAt = dateStr || todayInputValue();
     if (!title) { toast("اكتب عنوان المهمة أولاً.", "error"); el.taskTitle.focus(); return; }
+    if (Number.isNaN(Date.parse(createdAt))) { toast("التاريخ غير صالح.", "error"); el.taskDate && el.taskDate.focus(); return; }
     setBusy(true);
     try {
-      const { task } = await api("addTask", { method: "POST", body: { title } });
+      const { task } = await api("addTask", { method: "POST", body: { title, createdAt } });
       if (task) {
         upsertTask(task);
         state.tab = "undone";
         state.expanded.add(task.id);
         state.subFormOpen.add(task.id);
         el.taskTitle.value = "";
+        if (el.taskDate) el.taskDate.value = todayInputValue();
         toggleAddDrawer(false);
         toast("تمت إضافة المهمة. أضف مهاماً فرعية داخلها.", "success");
         scheduleSave();
@@ -763,6 +829,7 @@
     loadPrefs();
     el.searchInput.value = state.query;
     el.clearSearchBtn.hidden = !state.query;
+    if (el.taskDate) el.taskDate.value = todayInputValue();
     el.filterHasSubtasks.checked = state.hasSubtasksOnly;
     el.sortSelect.value = state.sort;
     initEvents();

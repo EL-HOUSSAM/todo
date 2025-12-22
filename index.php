@@ -73,6 +73,10 @@
           <span class="field__label">عنوان المهمة</span>
           <input id="taskTitle" type="text" placeholder="مثال: تجهيز تقرير المشروع" maxlength="120" required />
         </label>
+        <label class="field">
+          <span class="field__label">????? ??????</span>
+          <input id="taskDate" type="date" required />
+        </label>
         <button class="btn primary" type="submit">إضافة</button>
       </form>
       <p class="hint">المهمة تُكتمل تلقائياً عندما تُنجز كل مهامها الفرعية.</p>

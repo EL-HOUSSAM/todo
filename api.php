@@ -90,11 +90,22 @@ if ($method === "POST" && $action === "addTask") {
   $body = json_decode(file_get_contents("php://input"), true) ?? [];
   $title = trim((string)($body["title"] ?? ""));
   if ($title === "") send(400, ["error" => "title is required"]);
+  $createdRaw = trim((string)($body["createdAt"] ?? ""));
+  $createdAt = null;
+  if ($createdRaw !== "") {
+    $dt = DateTime::createFromFormat("Y-m-d", $createdRaw);
+    $errors = DateTime::getLastErrors();
+    if (!$dt || ($errors["warning_count"] ?? 0) > 0 || ($errors["error_count"] ?? 0) > 0) send(400, ["error" => "invalid createdAt date"]);
+    $dt->setTime(0, 0, 0);
+    $createdAt = $dt->format("c");
+  } else {
+    $createdAt = date("c");
+  }
 
   $task = [
     "id" => genId(),
     "title" => $title,
-    "createdAt" => date("c"),
+    "createdAt" => $createdAt,
     "done" => false,
     "completedAt" => null,
     "subtasks" => []
